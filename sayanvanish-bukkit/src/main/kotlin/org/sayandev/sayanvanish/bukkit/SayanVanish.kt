@@ -27,7 +27,48 @@ public lateinit var sayanvanish: SayanVanish
 
 open class SayanVanish : JavaPlugin() {
 
+    /**
+     * Works around XSeries being unable to parse Minecraft's calendar versioning.
+     *
+     * XSeries (every release up to and including 13.7.1) reads the server version with
+     * `^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?` and treats the second group as the
+     * Minecraft "minor" version. On a calendar-versioned server such as `26.2` that yields
+     * minor = 2, so `XReflection` decides the server predates 1.17 and resolves NMS through the
+     * legacy `net.minecraft.server.<version>.<class>` layout. Modern Paper has no versioned
+     * package, so `NMS_VERSION` is null and it tries to load
+     * `net.minecraft.server.null.ServerPlayer`. `XReflection.<clinit>` then throws, and because
+     * stickynote's `ServerVersion.supports()` touches it, every SayanVanish feature fails to
+     * construct and the plugin does not enable.
+     *
+     * XSeries reads the system property `xseries.xreflection.disable.minecraft` and, when it is
+     * set, parses that string *instead of* `Bukkit.getBukkitVersion()`. Handing it a 1.21.11
+     * version string puts `MINOR_NUMBER` at 21 so the modern NMS layout is used.
+     *
+     * This is applied only when the running server actually trips the bug, and never overrides a
+     * value the server owner set explicitly. Remove it once XSeries understands calendar versions.
+     */
+    private fun applyXSeriesCalendarVersionWorkaround() {
+        val property = "xseries.xreflection.disable.minecraft"
+        if (System.getProperty(property) != null) return
+
+        val bukkitVersion = Bukkit.getBukkitVersion()
+        val match = Regex("""^(\d+)\.(\d+)""").find(bukkitVersion) ?: return
+        val major = match.groupValues[1].toIntOrNull() ?: return
+        val minor = match.groupValues[2].toIntOrNull() ?: return
+
+        // 1.x versions parse correctly already; only calendar versions (26.2, ...) misparse, and
+        // only a minor below 17 sends XSeries down the legacy NMS path that blows up.
+        if (major <= 1 || minor >= 17) return
+
+        System.setProperty(property, "1.21.11-R0.1-SNAPSHOT")
+        logger.info(
+            "Server reports calendar version '$bukkitVersion', which XSeries cannot parse; " +
+                "set $property=1.21.11-R0.1-SNAPSHOT so it resolves NMS via the modern layout."
+        )
+    }
+
     override fun onEnable() {
+        applyXSeriesCalendarVersionWorkaround()
         StickyNoteBukkitLoader(this)
         sayanvanish = this
 

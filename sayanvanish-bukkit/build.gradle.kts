@@ -15,7 +15,9 @@ stickynote {
 
 dependencies {
     compileOnly(libs.paper.api)
-    compileOnly(libs.folia.api)
+    // folia-api is intentionally NOT on the compile classpath any more: paper-api 26.2 already
+    // contains io.papermc.paper.threadedregions.scheduler.*, and dev.folia:folia-api only
+    // publishes a beta for 26.2. No source file references a Folia-only type.
     compileOnly(libs.placeholderapi)
     compileOnly(libs.essentialsx)
     compileOnly(libs.citizens.api)
@@ -99,7 +101,7 @@ bukkit {
 
     foliaSupported = true
 
-    apiVersion = "1.13"
+    apiVersion = "26.2"
 
     permissions {
         register("sayanvanish.action.vanish.onjoin") {

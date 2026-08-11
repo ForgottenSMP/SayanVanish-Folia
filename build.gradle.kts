@@ -26,6 +26,32 @@ fun executeGitCommand(vararg command: String): String {
     return byteOut.toString(Charsets.UTF_8).trim()
 }
 
+/**
+ * Runs the stickynote plugin's own code generator against the values the plugin configured on
+ * its `createStickyNoteLoader` task. See the long comment in the `allprojects` block below for
+ * why the generator is invoked here instead of through that task.
+ *
+ * `ClassGenerator` is marked with kotlinpoet's `@KotlinPoetJavaPoetPreview` opt-in marker, which
+ * is why this lives in an annotated function rather than inline in the task's `doLast`.
+ */
+@OptIn(com.squareup.kotlinpoet.javapoet.KotlinPoetJavaPoetPreview::class)
+fun generateStickyNoteSources(target: Project, source: org.sayandev.plugin.StickyNoteTask) {
+    val generator = org.sayandev.plugin.output.ClassGenerator(
+        target,
+        source.outputDir.get(),
+        source.modules.get(),
+        source.relocate.get(),
+        source.relocation.get(),
+        source.stickyLoadDependencies.get(),
+    )
+    // All three, in the same order as StickyNoteTask.run(). Relocation and Dependency are the
+    // types StickyNotes refers to; emitting only one of them yields a jar that still fails
+    // Class.forName at enable.
+    generator.generateRelocationClass()
+    generator.generateDependencyClass()
+    generator.generateStickyNotesClass()
+}
+
 fun lastCommitMessages(): String {
     val url = URL("https://api.github.com/repos/Syrent/$name/actions/runs?status=success&per_page=1")
     val connection = url.openConnection() as HttpURLConnection
@@ -76,6 +102,82 @@ allprojects {
     plugins.apply("kotlin")
     plugins.apply("org.sayandev.stickynote.project")
     plugins.apply("com.modrinth.minotaur")
+
+    // ---------------------------------------------------------------------------------------
+    // Run the stickynote code generator as part of the normal build.
+    //
+    // org.sayandev.stickynote.project 1.10.6.10 registers a `createStickyNoteLoader` task
+    // (org.sayandev.plugin.StickyNoteTask) whose @TaskAction runs
+    // org.sayandev.plugin.output.ClassGenerator and emits
+    // org/sayandev/stickynote/generated/{StickyNotes,Dependency,Relocation}.java into
+    // <project>/build/stickynote/output; the plugin also registers that directory on
+    // sourceSets["main"].java, so compileJava picks it up. Two separate defects stopped that
+    // from ever happening here:
+    //
+    //  1. The plugin declares NO task wiring whatsoever. Disassembling every class under
+    //     org/sayandev/plugin/** yields zero occurrences of dependsOn / finalizedBy /
+    //     mustRunAfter / builtBy, and the generated dir is registered on the source set as a
+    //     bare java.io.File, which carries no producer information. So nothing in the
+    //     `build` / `shadowJar` graph ever ran the generator: compileJava was NO-SOURCE and
+    //     the shaded jar shipped with no StickyNotes class at all.
+    //
+    //  2. `createStickyNoteLoader` cannot simply be made a dependency of the compile tasks on
+    //     Gradle 9. Its @TaskAction calls project.dependencies.add("compileOnly", ...) at
+    //     execution time, and Gradle 9 resolves compileClasspath while building the execution
+    //     plan, i.e. before any task runs. Adding the dependsOn edge makes every from-scratch
+    //     build fail with "Cannot mutate the dependencies of configuration ':...:compileOnly'
+    //     after the configuration's child configuration ':...:compileClasspath' was resolved."
+    //     The task only succeeds when it is the sole task in the graph.
+    //
+    // Defect 1 is fatal at runtime: SayanVanish.onEnable()'s first statement is
+    // StickyNoteBukkitLoader(this), and StickyNoteLoader's constructor does
+    //   Class.forName("org.sayandev.sayanvanish.lib.stickynote.generated.StickyNotes")
+    // (the shadow-relocated name of the generated class) to read RELOCATE / RELOCATION and the
+    // DEPENDENCY_* / TRANSITIVE_DEPENDENCY_* / REPOSITORY_* fields that drive the Libby runtime
+    // downloader. Without that class onEnable throws ClassNotFoundException and the server
+    // disables the plugin.
+    //
+    // So: drive the plugin's own ClassGenerator from a task that does the code generation and
+    // nothing else, using the exact values the plugin configured on createStickyNoteLoader.
+    // Nothing is reimplemented or stubbed -- this is the same generator with the same inputs.
+    // The only thing left out is the task action's dependency mutation, which is redundant:
+    // the plugin's own afterEvaluate block already puts stickynote-loader and kotlin-stdlib on
+    // compileOnlyApi and every configured module on implementation, at configuration time.
+    // `createStickyNoteLoader` itself is left registered and still works when invoked alone.
+    plugins.withId("org.sayandev.stickynote.project") {
+        val stickyNoteLoaderTask =
+            tasks.named("createStickyNoteLoader", org.sayandev.plugin.StickyNoteTask::class.java)
+
+        val generateStickyNotes = tasks.register("generateStickyNotes") {
+            group = "stickynote"
+            description = "Generates the org.sayandev.stickynote.generated.StickyNotes " +
+                "descriptor that StickyNoteLoader resolves via Class.forName at plugin enable."
+
+            // Taken from the stickynote extension, not from the task provider: deriving this
+            // from the task would re-introduce an implicit dependency on createStickyNoteLoader
+            // and pull it back into the execution plan (see defect 2 above).
+            // NOTE: `project.extensions`, not `extensions` -- inside a task configuration block
+            // the bare `extensions` receiver is the *task's* own ExtensionContainer.
+            outputs.dir(
+                project.extensions
+                    .getByType(org.sayandev.plugin.StickyNoteLoaderExtension::class.java)
+                    .outputDirectory
+            )
+
+            doLast {
+                generateStickyNoteSources(project, stickyNoteLoaderTask.get())
+            }
+        }
+
+        tasks.withType<JavaCompile>().configureEach { dependsOn(generateStickyNotes) }
+        // Kotlin compile tasks are matched by name so this block does not need the
+        // KotlinCompile type on the root buildscript classpath.
+        tasks.matching { it.name.startsWith("compileKotlin") }.configureEach {
+            dependsOn(generateStickyNotes)
+        }
+        // jar / shadowJar / sourcesJar all read the generated sources or their classes.
+        tasks.withType<Jar>().configureEach { dependsOn(generateStickyNotes) }
+    }
 
     repositories {
         mavenLocal()

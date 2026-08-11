@@ -18,8 +18,8 @@ import org.sayandev.sayanvanish.bukkit.api.event.BukkitUserVanishEvent
 import org.sayandev.sayanvanish.bukkit.config.language
 import org.sayandev.sayanvanish.bukkit.config.settings
 import org.sayandev.sayanvanish.bukkit.feature.features.FeatureLevel
+import org.sayandev.sayanvanish.bukkit.utils.AdventureUtils
 import org.sayandev.sayanvanish.bukkit.utils.PlayerUtils.sendComponent
-import org.sayandev.stickynote.bukkit.extension.sendComponentActionbar
 import org.sayandev.stickynote.bukkit.launch
 import org.sayandev.stickynote.bukkit.onlinePlayers
 import org.sayandev.stickynote.bukkit.plugin
@@ -173,7 +173,7 @@ open class BukkitUser(
     }
 
     fun sendActionbar(content: String, vararg placeholder: TagResolver) {
-        player()?.sendComponentActionbar(content, *placeholder)
+        player()?.let { AdventureUtils.sendComponentActionbar(it, content, *placeholder) }
     }
 
     fun hideUser() {

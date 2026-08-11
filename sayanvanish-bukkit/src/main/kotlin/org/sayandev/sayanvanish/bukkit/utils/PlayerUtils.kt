@@ -5,7 +5,6 @@ import org.bukkit.OfflinePlayer
 import org.bukkit.command.CommandSender
 import org.sayandev.sayanvanish.bukkit.config.language
 import org.sayandev.sayanvanish.bukkit.config.settings
-import org.sayandev.stickynote.bukkit.utils.AdventureUtils
 import org.sayandev.stickynote.bukkit.warn
 
 object PlayerUtils {

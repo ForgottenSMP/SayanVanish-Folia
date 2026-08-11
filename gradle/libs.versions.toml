@@ -7,8 +7,11 @@ advancedserverlist = "3.3.0"
 tab-api = "5.0.2"
 
 # bukkit
-paper-api = "1.20.6-R0.1-SNAPSHOT"
-folia-api = "1.20.4-R0.1-SNAPSHOT"
+paper-api = "26.2.build.112-stable"
+# Folia's own API only publishes 26.2.build.4-beta; paper-api 26.2 already ships the
+# io.papermc.paper.threadedregions.scheduler.* region/entity/async schedulers, so it is the
+# correct (and stable) compile target for a Folia/Canvas plugin.
+folia-api = "26.2.build.4-beta"
 placeholderapi = "2.11.6"
 essentialsx = "2.20.1"
 citizens-api = "2.0.28-SNAPSHOT"

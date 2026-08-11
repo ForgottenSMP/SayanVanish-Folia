@@ -83,7 +83,14 @@ class SayanVanishCommand : BukkitCommand(settings.vanishCommand.name, *settings.
             return
         }
 
-        val player = if (target != null) context.optional<OfflinePlayer>("player").get() else context.sender().player() ?: return
+        // `sender as? Player` rather than stickynote's `context.sender().player()`: BukkitSender.player()
+        // falls back to `Player_Kt.sendComponent(commandSender, onlinePlayersMessage)` for a non-player
+        // sender, and that funnels into stickynote's AdventureUtils, whose <clinit> calls
+        // BukkitAudiences.create(plugin) -- fatal against the Adventure 5.2.0 that paper-api 26.2 ships
+        // (see org.sayandev.sayanvanish.bukkit.utils.AdventureUtils). The fallback is dead code here
+        // anyway: the `target == null && sender !is Player` guard above already returned, so this branch
+        // only runs when the sender is a Player, where BukkitSender.player() is just `sender.player`.
+        val player = if (target != null) context.optional<OfflinePlayer>("player").get() else sender as? Player ?: return
         val user = player.getOrAddUser()
 
         if (!user.hasPermission(Permission.VANISH)) {

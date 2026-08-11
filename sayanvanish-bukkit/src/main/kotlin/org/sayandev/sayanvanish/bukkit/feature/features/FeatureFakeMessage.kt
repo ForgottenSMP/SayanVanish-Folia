@@ -17,8 +17,6 @@ import org.sayandev.sayanvanish.bukkit.utils.PlayerUtils.sendComponent
 import org.sayandev.sayanvanish.bukkit.utils.PlayerUtils.sendRawComponent
 import org.sayandev.stickynote.bukkit.hook.PlaceholderAPIHook
 import org.sayandev.stickynote.bukkit.onlinePlayers
-import org.sayandev.stickynote.bukkit.utils.AdventureUtils
-import org.sayandev.stickynote.bukkit.utils.AdventureUtils.sendComponent
 import org.spongepowered.configurate.objectmapping.ConfigSerializable
 import org.spongepowered.configurate.objectmapping.meta.Comment
 
@@ -101,7 +99,10 @@ class FeatureFakeMessage(
         if (sendFakeQuitMessage && !event.options.isOnJoin && !event.options.isOnQuit) {
             for (player in onlinePlayers) {
                 if (useLegacyFormatter) {
-                    AdventureUtils.audience.player(player).sendMessage(
+                    // Paper's Player already implements net.kyori.adventure.audience.Audience, so the
+                    // component goes out natively instead of through adventure-platform's
+                    // BukkitAudiences (see org.sayandev.sayanvanish.bukkit.utils.AdventureUtils).
+                    player.sendMessage(
                         LegacyComponentSerializer.legacyAmpersand().deserialize(
                             PlaceholderAPIHook.injectPlaceholders(user.offlinePlayer(), fakeQuitMessage)
                                 .replace("<player>", user.username)
@@ -122,7 +123,10 @@ class FeatureFakeMessage(
         if (sendFakeJoinMessage && !event.options.isOnJoin && !event.options.isOnQuit) {
             for (player in onlinePlayers) {
                 if (useLegacyFormatter) {
-                    AdventureUtils.audience.player(player).sendMessage(
+                    // Paper's Player already implements net.kyori.adventure.audience.Audience, so the
+                    // component goes out natively instead of through adventure-platform's
+                    // BukkitAudiences (see org.sayandev.sayanvanish.bukkit.utils.AdventureUtils).
+                    player.sendMessage(
                         LegacyComponentSerializer.legacyAmpersand().deserialize(
                             PlaceholderAPIHook.injectPlaceholders(user.offlinePlayer(), fakeJoinMessage)
                                 .replace("<player>", user.username)
